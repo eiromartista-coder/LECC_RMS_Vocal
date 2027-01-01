@@ -105,63 +105,46 @@ bool LeccProcessor::hasReading() const
 void LeccProcessor::buildCurve()
 {
     const float sens = params.getRawParameterValue ("sens")->load();
-    const float gate = -35.0f - 0.3f * sens;     // 50 = -50 dB
-    const float dip = 9.0f - 0.06f * sens;       // caida que separa dos silabas
 
     int last = -1;
     for (int i = 0; i < maxHops; ++i) if (energy[(size_t) i].load() >= 0.0f) last = i;
     const int size = last + 1;
     curve.assign ((size_t) size, 0.0f);
+    if (size == 0) return;
 
-    auto power = [this] (int i) { return juce::jmax (0.0f, energy[(size_t) i].load()); };
-    std::vector<float> db ((size_t) size);
-    for (int i = 0; i < size; ++i)               // RMS en ventana de 100 ms
+    std::vector<float> power ((size_t) size), loud;
+    for (int i = 0; i < size; ++i)
     {
-        double sum = 0.0; int count = 0;
-        for (int k = juce::jmax (0, i - 5); k < juce::jmin (size, i + 5); ++k) { sum += power (k); ++count; }
-        db[(size_t) i] = (float) (10.0 * std::log10 (sum / juce::jmax (1, count) + 1.0e-10));
+        power[(size_t) i] = juce::jmax (0.0f, energy[(size_t) i].load());
+        if (power[(size_t) i] > 1.0e-6f) loud.push_back (power[(size_t) i]);
     }
+    if (loud.empty()) return;
+
+    // Umbral: ignora silencio, ruido y respiraciones muy bajas (50 = 26 dB bajo lo mas fuerte)
+    std::sort (loud.begin(), loud.end());
+    const float top = 10.0f * std::log10 (loud[(loud.size() - 1) * 9 / 10]);
+    const float floorDb = juce::jmax (-60.0f, top - 16.0f - 0.2f * sens);
+    const float gate = std::pow (10.0f, floorDb / 10.0f);
 
     std::vector<bool> voiced ((size_t) size, false);
-    int i = 0;
-    while (i < size)
+    for (int i = 0; i < size; ++i)               // RMS de 100 ms, sin contar silencios
     {
-        if (db[(size_t) i] < gate) { ++i; continue; }
-        const int start = i;
-        float peak = db[(size_t) i], low = peak;
-        int lowAt = i, end = i + 1;
-        for (; end < size && db[(size_t) end] >= gate; ++end)
-        {
-            const float v = db[(size_t) end];
-            if (v > peak) { peak = v; low = v; lowAt = end; }
-            if (v < low)  { low = v; lowAt = end; }
-            if (peak - low > dip && v - low > 3.0f && lowAt - start >= 8) { end = lowAt; break; }
-        }
-        end = juce::jmax (end, start + 1);
+        if (power[(size_t) i] < gate) continue;
         double sum = 0.0; int count = 0;
-        for (int k = start; k < end; ++k)
-            if (10.0f * std::log10 (power (k) + 1.0e-10f) >= gate) { sum += power (k); ++count; }
-        if (count > 0)
-        {
-            const float rms = (float) (10.0 * std::log10 (sum / count));
-            const float g = juce::jlimit (-24.0f, 24.0f, targetDb - rms);
-            for (int k = start; k < end; ++k) { curve[(size_t) k] = g; voiced[(size_t) k] = true; }
-        }
-        i = end;
+        for (int k = juce::jmax (0, i - 5); k < juce::jmin (size, i + 5); ++k)
+            if (power[(size_t) k] >= gate) { sum += power[(size_t) k]; ++count; }
+        const float rms = (float) (10.0 * std::log10 (sum / count));
+        curve[(size_t) i] = juce::jlimit (-24.0f, 24.0f, targetDb - rms);
+        voiced[(size_t) i] = true;
     }
 
     float next = 0.0f;                           // en silencios se anticipa la silaba siguiente
     for (int k = size - 1; k >= 0; --k)
         if (voiced[(size_t) k]) next = curve[(size_t) k]; else curve[(size_t) k] = next;
 
-    const float attack = std::exp (-1.0f), release = std::exp (-1.0f / 20.0f);   // 10 ms y 200 ms
-    float s = size > 0 ? curve[0] : 0.0f;
-    for (auto& v : curve)
-    {
-        const float c = v < s ? attack : release;
-        s = c * s + (1.0f - c) * v;
-        v = s;
-    }
+    const auto raw = curve;                      // suavizado de 30 ms, sin retraso
+    for (int i = 1; i + 1 < size; ++i)
+        curve[(size_t) i] = (raw[(size_t) i - 1] + raw[(size_t) i] + raw[(size_t) i + 1]) / 3.0f;
 }
 
 bool LeccProcessor::saveAutomation (const juce::File& file)

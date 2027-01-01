@@ -2,11 +2,16 @@ name: Compilar VST3
 on: [push, workflow_dispatch]
 jobs:
   windows:
-    runs-on: windows-latest
+    runs-on: windows-2022
     steps:
       - uses: actions/checkout@v4
-      - run: cmake -B build -A x64
-      - run: cmake --build build --config Release --parallel
+      - name: Configurar
+        run: cmake -B build -G "Visual Studio 17 2022" -A x64 2>&1 | Tee-Object configurar.log
+      - name: Compilar
+        run: cmake --build build --config Release --parallel 2>&1 | Tee-Object compilar.log
+      - name: Mostrar errores
+        if: failure()
+        run: Select-String -Path *.log -Pattern "error" | Select-Object -First 25 | ForEach-Object { $_.Line } >> $env:GITHUB_STEP_SUMMARY
       - uses: actions/upload-artifact@v4
         with:
           name: LECC-VST3

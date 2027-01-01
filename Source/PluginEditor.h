@@ -22,7 +22,6 @@ public:
 
 private:
     void timerCallback() override;
-    void drawDial (juce::Graphics&, juce::Rectangle<float>, float db, const juce::String&);
 
     LeccLook look;
     LeccProcessor& proc;

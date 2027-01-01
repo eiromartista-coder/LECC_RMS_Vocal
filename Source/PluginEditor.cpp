@@ -107,31 +107,19 @@ LeccEditor::LeccEditor (LeccProcessor& p)
             });
     };
 
-    setSize (500, 540);
+    setSize (760, 350);
     timerCallback();
     startTimerHz (30);
 }
 
 void LeccEditor::resized()
 {
-    sens.setBounds (190, 72, 120, 120);
-    readButton.setBounds (45, 265, 410, 72);
-    saveButton.setBounds (45, 345, 410, 72);
-    writeButton.setBounds (45, 468, 190, 44);
-    resetButton.setBounds (240, 468, 100, 44);
-    bypassButton.setBounds (345, 468, 110, 44);
-}
-
-void LeccEditor::drawDial (juce::Graphics& g, juce::Rectangle<float> r, float db, const juce::String& name)
-{
-    const float start = juce::MathConstants<float>::pi * 1.25f, end = juce::MathConstants<float>::pi * 2.75f;
-    drawDisc (g, r);
-    drawGlowArc (g, r.reduced (17.0f), start, start + juce::jlimit (0.001f, 1.0f, (db + 48.0f) / 48.0f) * (end - start));
-    g.setColour (juce::Colours::white);
-    g.setFont (juce::FontOptions (17.0f, juce::Font::bold));
-    g.drawText (db <= -99.0f ? juce::String ("--") : juce::String (db, 1), r, juce::Justification::centred);
-    g.setFont (juce::FontOptions (12.0f));
-    g.drawText (name, r.translated (0.0f, r.getHeight() * 0.5f + 14.0f), juce::Justification::centred);
+    sens.setBounds (52, 88, 130, 130);
+    readButton.setBounds (215, 82, 505, 70);
+    saveButton.setBounds (215, 154, 505, 70);
+    writeButton.setBounds (215, 274, 250, 44);
+    resetButton.setBounds (475, 274, 110, 44);
+    bypassButton.setBounds (595, 274, 120, 44);
 }
 
 void LeccEditor::paint (juce::Graphics& g)
@@ -146,28 +134,26 @@ void LeccEditor::paint (juce::Graphics& g)
     g.setColour (juce::Colours::white.withAlpha (0.12f));
     g.strokePath (box, juce::PathStrokeType (1.5f));
 
-    drawDial (g, { 50.0f, 82.0f, 100.0f, 100.0f }, proc.inDb.load(), "ENTRADA RMS");
-    drawDial (g, { 350.0f, 82.0f, 100.0f, 100.0f }, proc.outDb.load(), "SALIDA RMS");
     g.setColour (juce::Colours::white);
     g.setFont (juce::FontOptions (12.0f));
-    g.drawText ("SENSIBILIDAD", 190, 192, 120, 18, juce::Justification::centred);
+    g.drawText ("SENSIBILIDAD", 52, 220, 130, 18, juce::Justification::centred);
 
     g.setColour (raised.brighter (0.15f));
-    g.fillRoundedRectangle (80.0f, 224.0f, 340.0f, 32.0f, 16.0f);
+    g.fillRoundedRectangle (222.0f, 40.0f, 490.0f, 32.0f, 16.0f);
     g.setColour (glow);
     g.setFont (juce::FontOptions (14.0f, juce::Font::bold));
-    g.drawText ("LECC RMS  |  OBJETIVO -15", 80, 224, 340, 32, juce::Justification::centred);
+    g.drawText ("LECC RMS  |  OBJETIVO -15", 222, 40, 490, 32, juce::Justification::centred);
 
     const float gain = proc.params.getRawParameterValue ("gain")->load();
-    const float x = 60.0f + 380.0f * (gain + 24.0f) / 48.0f;
+    const float x = 50.0f + 660.0f * (gain + 24.0f) / 48.0f;
     g.setColour (juce::Colours::white.withAlpha (0.18f));
-    g.fillRoundedRectangle (60.0f, 448.0f, 380.0f, 4.0f, 2.0f);
+    g.fillRoundedRectangle (50.0f, 258.0f, 660.0f, 4.0f, 2.0f);
     g.setColour (glow);
-    g.fillRoundedRectangle (60.0f, 448.0f, x - 60.0f, 4.0f, 2.0f);
-    g.fillEllipse (x - 6.0f, 444.0f, 12.0f, 12.0f);
+    g.fillRoundedRectangle (50.0f, 258.0f, x - 50.0f, 4.0f, 2.0f);
+    g.fillEllipse (x - 6.0f, 254.0f, 12.0f, 12.0f);
     g.setColour (juce::Colours::white);
     g.setFont (juce::FontOptions (12.0f));
-    g.drawText ("GANANCIA " + juce::String (gain, 1) + " dB", 60, 425, 380, 18, juce::Justification::centredLeft);
+    g.drawText ("GANANCIA " + juce::String (gain, 1) + " dB", 50, 236, 660, 18, juce::Justification::centredRight);
 }
 
 void LeccEditor::timerCallback()

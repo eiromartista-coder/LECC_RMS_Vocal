@@ -112,39 +112,62 @@ void LeccProcessor::buildCurve()
     curve.assign ((size_t) size, 0.0f);
     if (size == 0) return;
 
-    std::vector<float> power ((size_t) size), loud;
+    std::vector<float> power ((size_t) size), db ((size_t) size), loud;
     for (int i = 0; i < size; ++i)
     {
         power[(size_t) i] = juce::jmax (0.0f, energy[(size_t) i].load());
+        db[(size_t) i] = 10.0f * std::log10 (power[(size_t) i] + 1.0e-10f);
         if (power[(size_t) i] > 1.0e-6f) loud.push_back (power[(size_t) i]);
     }
     if (loud.empty()) return;
 
-    // Umbral: ignora silencio, ruido y respiraciones muy bajas (50 = 26 dB bajo lo mas fuerte)
     std::sort (loud.begin(), loud.end());
     const float top = 10.0f * std::log10 (loud[(loud.size() - 1) * 9 / 10]);
-    const float floorDb = juce::jmax (-60.0f, top - 16.0f - 0.2f * sens);
-    const float gate = std::pow (10.0f, floorDb / 10.0f);
+    const float floorDb = juce::jmax (-60.0f, top - 16.0f - 0.2f * sens);   // silencio y respiraciones
+    const double minGain = 220.0 - 2.4 * sens;   // mas sensibilidad = mas bloques
 
-    std::vector<bool> voiced ((size_t) size, false);
-    for (int i = 0; i < size; ++i)               // RMS de 100 ms, sin contar silencios
+    // Tramos con voz, divididos donde el tamano de la onda cambia
+    std::vector<std::pair<int, int>> todo, blocks;
+    for (int i = 0; i < size;)
     {
-        if (power[(size_t) i] < gate) continue;
-        double sum = 0.0; int count = 0;
-        for (int k = juce::jmax (0, i - 5); k < juce::jmin (size, i + 5); ++k)
-            if (power[(size_t) k] >= gate) { sum += power[(size_t) k]; ++count; }
-        const float rms = (float) (10.0 * std::log10 (sum / count));
-        curve[(size_t) i] = juce::jlimit (-24.0f, 24.0f, targetDb - rms);
-        voiced[(size_t) i] = true;
+        if (db[(size_t) i] < floorDb) { ++i; continue; }
+        const int start = i;
+        while (i < size && db[(size_t) i] >= floorDb) ++i;
+        todo.push_back ({ start, i });
+    }
+    while (! todo.empty())
+    {
+        const auto s = todo.back(); todo.pop_back();
+        const int n = s.second - s.first;
+        double total = 0.0;
+        for (int k = s.first; k < s.second; ++k) total += db[(size_t) k];
+        double left = 0.0, best = minGain; int cut = -1;
+        for (int k = 1; k < n; ++k)
+        {
+            left += db[(size_t) (s.first + k - 1)];
+            if (k < 6 || n - k < 6) continue;      // bloque minimo de 60 ms
+            const double d = left / k - (total - left) / (n - k);
+            const double gain = d * d * k * (n - k) / n;
+            if (gain > best) { best = gain; cut = s.first + k; }
+        }
+        if (cut < 0) blocks.push_back (s);
+        else { todo.push_back ({ s.first, cut }); todo.push_back ({ cut, s.second }); }
     }
 
-    float next = 0.0f;                           // en silencios se anticipa la silaba siguiente
+    // Un solo valor plano por bloque, segun su RMS
+    std::vector<bool> voiced ((size_t) size, false);
+    for (const auto& b : blocks)
+    {
+        double sum = 0.0;
+        for (int k = b.first; k < b.second; ++k) sum += power[(size_t) k];
+        const float rms = (float) (10.0 * std::log10 (sum / (b.second - b.first) + 1.0e-10));
+        const float g = juce::jlimit (-24.0f, 18.0f, targetDb - rms);
+        for (int k = b.first; k < b.second; ++k) { curve[(size_t) k] = g; voiced[(size_t) k] = true; }
+    }
+
+    float next = 0.0f;                           // en silencios se anticipa el bloque siguiente
     for (int k = size - 1; k >= 0; --k)
         if (voiced[(size_t) k]) next = curve[(size_t) k]; else curve[(size_t) k] = next;
-
-    const auto raw = curve;                      // suavizado de 30 ms, sin retraso
-    for (int i = 1; i + 1 < size; ++i)
-        curve[(size_t) i] = (raw[(size_t) i - 1] + raw[(size_t) i] + raw[(size_t) i + 1]) / 3.0f;
 }
 
 bool LeccProcessor::saveAutomation (const juce::File& file)

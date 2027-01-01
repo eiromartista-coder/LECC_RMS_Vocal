@@ -22,13 +22,14 @@ LeccEditor::LeccEditor (LeccProcessor& p)
     writeButton.onClick = [this] { proc.toggleWrite(); };
     resetButton.onClick = [this] { proc.reset(); };
     saveButton.setColour (juce::TextButton::buttonColourId, juce::Colour (0xff2a070c));
-    saveButton.onClick = [this]
+    juce::Component::SafePointer<LeccEditor> safe (this);
+    saveButton.onClick = [this, safe]
     {
         chooser = std::make_unique<juce::FileChooser> ("Guardar automatizacion",
             juce::File::getSpecialLocation (juce::File::userDocumentsDirectory).getChildFile ("LECC_voz.fnv"), "*.fnv");
         chooser->launchAsync (juce::FileBrowserComponent::saveMode | juce::FileBrowserComponent::canSelectFiles
                                   | juce::FileBrowserComponent::warnAboutOverwriting,
-            [safe = juce::Component::SafePointer<LeccEditor> (this)] (const juce::FileChooser& fc)
+            [safe] (const juce::FileChooser& fc)
             {
                 const auto file = fc.getResult();
                 if (safe != nullptr && file != juce::File() && safe->proc.saveAutomation (file.withFileExtension ("fnv")))

@@ -37,6 +37,7 @@ public:
     void toggleWrite();
     void reset();
     bool hasReading() const;
+    bool saveAutomation (const juce::File&);
 
     juce::AudioProcessorValueTreeState params;
     std::atomic<int> mode { idle };
@@ -59,6 +60,7 @@ private:
     double hopSum = 0.0;
     float inPower = 0.0f, outPower = 0.0f;
     bool gesture = false;
+    std::atomic<double> bpm { 120.0 };
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (LeccProcessor)
 };

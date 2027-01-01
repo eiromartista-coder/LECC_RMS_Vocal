@@ -1,5 +1,6 @@
 #include "PluginProcessor.h"
 #include "PluginEditor.h"
+#include "FnvWriter.h"
 #include <algorithm>
 #include <cmath>
 
@@ -53,6 +54,7 @@ void LeccProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBu
         if (auto info = head->getPosition())
         {
             isPlaying = info->getIsPlaying();
+            if (auto tempo = info->getBpm()) if (mode.load() == reading) bpm.store (*tempo);
             if (auto t = info->getTimeInSamples()) pos = *t;
         }
     internalPos = pos + n;
@@ -162,6 +164,16 @@ void LeccProcessor::buildCurve()
     }
 }
 
+bool LeccProcessor::saveAutomation (const juce::File& file)
+{
+    if (! hasReading()) return false;
+    mode.store (idle);
+    endGesture();
+    buildCurve();
+    const auto data = fnv::make (curve, (double) hop / rate, bpm.load());
+    return ! data.empty() && file.replaceWithData (data.data(), data.size());
+}
+
 void LeccProcessor::endGesture()
 {
     if (gesture) { gainParam->endChangeGesture(); gesture = false; }
@@ -213,6 +225,7 @@ void LeccProcessor::getStateInformation (juce::MemoryBlock& dest)
     while (! copy.empty() && copy.back() < 0.0f) copy.pop_back();
     auto state = params.copyState();
     state.setProperty ("lectura", juce::var (copy.data(), copy.size() * sizeof (float)), nullptr);
+    state.setProperty ("bpm", bpm.load(), nullptr);
     juce::MemoryOutputStream out (dest, false);
     state.writeToStream (out);
 }
@@ -229,6 +242,7 @@ void LeccProcessor::setStateInformation (const void* data, int size)
         const auto count = juce::jmin (block->getSize() / sizeof (float), (size_t) maxHops);
         for (size_t i = 0; i < count; ++i) energy[i].store (f[i]);
     }
+    bpm.store ((double) state.getProperty ("bpm", 120.0));
     state.removeProperty ("lectura", nullptr);
     params.replaceState (state);
 }

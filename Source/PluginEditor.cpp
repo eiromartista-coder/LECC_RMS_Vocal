@@ -21,12 +21,27 @@ LeccEditor::LeccEditor (LeccProcessor& p)
     readButton.onClick = [this] { proc.toggleRead(); };
     writeButton.onClick = [this] { proc.toggleWrite(); };
     resetButton.onClick = [this] { proc.reset(); };
+    saveButton.setColour (juce::TextButton::buttonColourId, juce::Colour (0xff2a070c));
+    saveButton.onClick = [this]
+    {
+        chooser = std::make_unique<juce::FileChooser> ("Guardar automatizacion",
+            juce::File::getSpecialLocation (juce::File::userDocumentsDirectory).getChildFile ("LECC_voz.fnv"), "*.fnv");
+        chooser->launchAsync (juce::FileBrowserComponent::saveMode | juce::FileBrowserComponent::canSelectFiles
+                                  | juce::FileBrowserComponent::warnAboutOverwriting,
+            [safe = juce::Component::SafePointer<LeccEditor> (this)] (const juce::FileChooser& fc)
+            {
+                const auto file = fc.getResult();
+                if (safe != nullptr && file != juce::File() && safe->proc.saveAutomation (file.withFileExtension ("fnv")))
+                    safe->savedTicks = 90;
+            });
+    };
+    addAndMakeVisible (saveButton);
 
     for (juce::Component* c : { (juce::Component*) &sens, (juce::Component*) &readButton, (juce::Component*) &writeButton,
                                 (juce::Component*) &resetButton, (juce::Component*) &bypassButton })
         addAndMakeVisible (c);
 
-    setSize (560, 420);
+    setSize (560, 480);
     timerCallback();
     startTimerHz (30);
 }
@@ -38,6 +53,7 @@ void LeccEditor::resized()
     writeButton.setBounds (160, 270, 240, 64);
     resetButton.setBounds (160, 345, 115, 34);
     bypassButton.setBounds (285, 345, 115, 34);
+    saveButton.setBounds (100, 400, 360, 54);
 }
 
 void LeccEditor::drawMeter (juce::Graphics& g, juce::Rectangle<int> r, float db, const juce::String& name)
@@ -80,5 +96,8 @@ void LeccEditor::timerCallback()
     const int m = proc.mode.load();
     readButton.setButtonText (m == LeccProcessor::reading ? "TERMINAR LECTURA" : "1. LEER VOZ");
     writeButton.setButtonText (m == LeccProcessor::writing ? "TERMINAR ESCRITURA" : "2. ESCRIBIR AUTOMATIZACION");
+    saveButton.setButtonText (savedTicks > 0 ? "GUARDADO" : "3. GUARDAR AUTOMATIZACION");
+    saveButton.setColour (juce::TextButton::buttonColourId, juce::Colour (savedTicks > 0 ? 0xff12a84bu : 0xff2a070cu));
+    if (savedTicks > 0) --savedTicks;
     repaint();
 }

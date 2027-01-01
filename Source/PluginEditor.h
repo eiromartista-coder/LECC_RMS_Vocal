@@ -15,7 +15,9 @@ private:
 
     LeccProcessor& proc;
     juce::Slider sens;
-    juce::TextButton readButton, writeButton, resetButton { "RESET" }, bypassButton { "BYPASS" };
+    juce::TextButton readButton, writeButton, resetButton { "RESET" }, bypassButton { "BYPASS" }, saveButton;
+    std::unique_ptr<juce::FileChooser> chooser;
+    int savedTicks = 0;
     juce::AudioProcessorValueTreeState::SliderAttachment sensAttach;
     juce::AudioProcessorValueTreeState::ButtonAttachment bypassAttach;
 
